@@ -25,6 +25,8 @@
  *     the engine likes the regime.
  */
 import type { SegmentRow } from './performance'
+import { buildTrust, type TrustResult } from './trust-engine'
+import { MIN_SAMPLE } from './data-sufficiency'
 
 
 export interface RegimeSnapshot {
@@ -43,6 +45,9 @@ export interface TimingRecommendation {
   user_expectancy: number | null
   reasons:    string[]
   scanned_at: string | null
+  // Phase 11A — trust of the USER-EDGE component (value = user win rate %).
+  // A timing call with no edge data for the symbol is Insufficient/Very Low.
+  trust:      TrustResult
 }
 
 
@@ -131,15 +136,27 @@ export function generateTiming(
       }
     }
 
+    const userTrades = user?.trades ?? 0
+    const userWr     = user?.win_rate ?? null
     return {
       symbol:     s.symbol,
       verdict,
       regime:     s.regime,
-      user_trades:    user?.trades ?? 0,
-      user_win_rate:  user?.win_rate ?? null,
+      user_trades:    userTrades,
+      user_win_rate:  userWr,
       user_expectancy: user?.expectancy ?? null,
       reasons,
       scanned_at: s.scanned_at,
+      trust: buildTrust({
+        metric_id:      `timing:${s.symbol}`,
+        value:          userWr != null ? Math.round(userWr * 100) : null,
+        sample_size:    userTrades,
+        min_sample:     MIN_SAMPLE.timing,
+        evidence_count: userTrades,
+        assurance:      'Mixed',   // engine regime (objective) × user edge (journal)
+        formula:        'Verdict = engine regime (objective) AND your per-pair edge; favorable requires BOTH. Trust reflects the user-edge sample.',
+        notes:          [`Verdict: ${verdict}${regime ? ` · regime ${regime}` : ''}.`],
+      }),
     }
   })
 
