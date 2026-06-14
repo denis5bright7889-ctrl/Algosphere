@@ -19,6 +19,7 @@ import {
   assessEdge, EDGE_SURFACE_MIN, EDGE_MIN_TRADES,
   type EdgeConfidence, type EdgeVerdict,
 } from './edge-confidence'
+import { buildTrust, type TrustResult, type TrustConfidence } from './trust-engine'
 
 // ── V2 journal columns are present at runtime (the page does `select('*')`)
 //    but the shared JournalEntry type still reflects the V1 surface. Widen
@@ -37,7 +38,6 @@ export interface V2Entry extends JournalEntry {
 
 const HOT_EMOTIONS = new Set(['fomo', 'fearful', 'euphoric', 'angry', 'anxious'])
 const MIN_TRADES_TOTAL  = 10
-const MIN_TRADES_COHORT = 5
 const MIN_LOSSES        = 5
 const OVER_RISK_PCT     = 2.0 // flag any trade risking > 2 % of account
 
@@ -162,6 +162,32 @@ export interface ConditionCohort {
   confidence:  EdgeConfidence
   verdict:     EdgeVerdict
   win_rate_ci: { low: number; high: number }   // 95% Wilson interval
+  // Phase 10 — unified platform trust contract for this cohort's win rate.
+  trust:       TrustResult
+}
+
+/** EdgeConfidence → trust-engine TrustConfidence. */
+function edgeConfidenceToTrust(c: EdgeConfidence): TrustConfidence {
+  return c === 'high' ? 'High' : c === 'medium' ? 'Medium' : c === 'low' ? 'Low' : 'Insufficient'
+}
+
+/** Map a cohort onto the platform TrustResult (value = win rate %). Outcomes
+ *  are journal-derived (pnl can be self-entered) → assurance 'Mixed'. */
+function cohortTrust(args: {
+  label: string; trades: number; wins: number; winRate: number
+  confidence: EdgeConfidence; verdict: EdgeVerdict
+}): TrustResult {
+  return buildTrust({
+    metric_id:      args.label,
+    value:          Math.round(args.winRate * 100),
+    confidence:     edgeConfidenceToTrust(args.confidence),
+    sample_size:    args.trades,
+    min_sample:     EDGE_MIN_TRADES,
+    evidence_count: args.trades,
+    assurance:      'Mixed',
+    formula:        `Win rate = wins / closed trades, verdict gated by sample (no profitable/unprofitable call below ${EDGE_MIN_TRADES} trades).`,
+    notes:          [`Verdict: ${args.verdict}.`],
+  })
 }
 
 export interface ConditionsReport {
@@ -240,6 +266,10 @@ export function conditionEdges(entries: V2Entry[]): ConditionsReport {
         confidence: a.confidence,
         verdict:    a.verdict,
         win_rate_ci: { low: round3(a.win_rate_ci!.low), high: round3(a.win_rate_ci!.high) },
+        trust: cohortTrust({
+          label: `${DIM_LABEL[dim]} · ${prettify(key)}`,
+          trades: b.trades, wins: b.wins, winRate, confidence: a.confidence, verdict: a.verdict,
+        }),
       }
     })
 
