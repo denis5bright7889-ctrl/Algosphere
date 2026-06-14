@@ -36,8 +36,14 @@ export function computeMetrics(
     ? Math.abs(wins.reduce((a, b) => a + b, 0)) / Math.abs(losses.reduce((a, b) => a + b, 0))
     : wins.length > 0 ? Infinity : 0
 
-  const calmar = maxDrawdownPct > 0
-    ? (totalPnl / pnlSeries.length * 252) / (maxDrawdownPct * 100)
+  // Calmar = annualised return ÷ |max drawdown|. Use DOLLARS on both
+  // sides so the ratio is dimensionless. The previous formula divided
+  // an annualised $ return by a PERCENT value of DD, producing units of
+  // $/% — a number with no statistical meaning. When max_drawdown_usd
+  // is 0 (no losing run) the ratio is undefined; return 0 honestly.
+  const annualisedDollarReturn = totalPnl / pnlSeries.length * 252
+  const calmar = maxDrawdownUsd > 0
+    ? annualisedDollarReturn / maxDrawdownUsd
     : 0
 
   const expectancy = winRate * avgWin + (1 - winRate) * avgLoss
@@ -66,17 +72,26 @@ export function computeMetrics(
 }
 
 function computeSharpe(series: number[]): number {
+  if (series.length < 2) return 0
   const mean = series.reduce((a, b) => a + b, 0) / series.length - RISK_FREE_RATE
-  const variance = series.reduce((a, b) => a + Math.pow(b - mean + RISK_FREE_RATE, 2), 0) / series.length
+  // BESSEL'S CORRECTION: sample variance divides by (n-1), not n. Previous
+  // version divided by n which underestimated stddev → inflated Sharpe on
+  // small samples (< 30 trades). Matches backtest.ts:197 + the other
+  // analytics aggregators.
+  const variance = series.reduce((a, b) => a + Math.pow(b - mean + RISK_FREE_RATE, 2), 0) / (series.length - 1)
   const std = Math.sqrt(variance)
   return std === 0 ? 0 : (mean / std) * ANNUALISATION
 }
 
 function computeSortino(series: number[]): number {
+  if (series.length < 2) return 0
   const mean = series.reduce((a, b) => a + b, 0) / series.length - RISK_FREE_RATE
   const downside = series.filter(r => r < 0)
   if (downside.length === 0) return mean > 0 ? 99.99 : 0
-  const downsideVariance = downside.reduce((a, b) => a + Math.pow(b, 2), 0) / downside.length
+  // BESSEL'S CORRECTION on the downside variance too. Refusing to compute
+  // when only 1 negative return exists — denominator is undefined.
+  if (downside.length < 2) return 0
+  const downsideVariance = downside.reduce((a, b) => a + Math.pow(b, 2), 0) / (downside.length - 1)
   const downsideStd = Math.sqrt(downsideVariance)
   return downsideStd === 0 ? 0 : (mean / downsideStd) * ANNUALISATION
 }

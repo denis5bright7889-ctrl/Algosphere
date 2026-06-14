@@ -641,12 +641,15 @@ export function executeStrategy(
   // decimal places, same as backtest.ts:215.
   const maxDdPct = peak > 0 ? Math.round((maxDd / peak) * 10000) / 10000 : 0
 
-  // Sharpe (per-trade approximation)
+  // Sharpe (per-trade approximation). BESSEL'S CORRECTION: variance
+  // divides by (n-1), matching backtest.ts and validation-analytics.ts.
+  // Previously divided by n → understated stddev → inflated Sharpe on
+  // small samples.
   let sharpe: number | null = null
   if (trades.length >= 5) {
     const ret = trades.map((t) => t.pnl)
     const m   = ret.reduce((a, b) => a + b, 0) / ret.length
-    const v   = ret.reduce((a, b) => a + (b - m) ** 2, 0) / ret.length
+    const v   = ret.reduce((a, b) => a + (b - m) ** 2, 0) / (ret.length - 1)
     const sd  = Math.sqrt(v)
     sharpe = sd > 0 ? Math.round((m / sd) * Math.sqrt(252) * 100) / 100 : null
   }
