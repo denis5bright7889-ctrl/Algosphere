@@ -633,7 +633,13 @@ export function executeStrategy(
   const profitFactor = grossLoss > 0 ? Math.round((grossWin / grossLoss) * 100) / 100 : 0
   const avgWin  = wins   > 0 ? Math.round((trades.filter((t) => t.pnl > 0).reduce((a, t) => a + t.pnl, 0) / wins)   * 100) / 100 : 0
   const avgLoss = losses > 0 ? Math.round((trades.filter((t) => t.pnl < 0).reduce((a, t) => a + t.pnl, 0) / losses) * 100) / 100 : 0
-  const maxDdPct = peak > 0 ? Math.round((maxDd / peak) * 10000) / 100 : 0
+  // CONVENTION: maxDrawdownPct is a FRACTION in [0, 1]. Matches
+  // lib/backtest.ts and lib/strategies/monte-carlo.ts. Display layers
+  // multiply by 100 for "%". Previously this returned a percent value
+  // (×100 already applied), which the BacktestClient then multiplied
+  // by 100 again → "513%" on a real ~5% drawdown. Fix: round to 4
+  // decimal places, same as backtest.ts:215.
+  const maxDdPct = peak > 0 ? Math.round((maxDd / peak) * 10000) / 10000 : 0
 
   // Sharpe (per-trade approximation)
   let sharpe: number | null = null
