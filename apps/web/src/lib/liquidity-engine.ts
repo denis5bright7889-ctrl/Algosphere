@@ -253,7 +253,7 @@ function analyse(symbol: string, book: Book | null): AssetLiquidityView {
   }
 }
 
-function narrate(symbol: string, exec: ExecutionCondition, imb: ImbalanceState, sweep: SweepRisk, depth: DepthCondition): string {
+function narrate(symbol: string, exec: ExecutionCondition, imb: ImbalanceState, _sweep: SweepRisk, _depth: DepthCondition): string {
   const tag = symbol.replace(/USDT$/, '')
   const base: Record<ExecutionCondition, string> = {
     'Favorable':           `${tag} execution conditions favorable — deep, balanced book.`,

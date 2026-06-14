@@ -111,12 +111,12 @@ export default async function PublicValidationPage() {
                   Sample Below Activation Threshold
                 </p>
                 <p className="text-[13px] leading-relaxed">
-                  AlgoSphere doesn't publish cross-platform outcome metrics until the validation
+                  AlgoSphere doesn&apos;t publish cross-platform outcome metrics until the validation
                   cohort reaches <span className="font-semibold">{PUBLIC_MIN_TRADES.toLocaleString()} closed
                   shadow trades</span> across <span className="font-semibold">{PUBLIC_MIN_USERS}+ contributing users</span>.
                   Currently <span className="font-semibold">{stats.contributing_users}</span> users and{' '}
                   <span className="font-semibold">{stats.trades_analysed.numeric ?? 0}</span> logged executions.
-                  Below threshold every cell shows "Insufficient sample" rather than a misleading number.
+                  Below threshold every cell shows &quot;Insufficient sample&quot; rather than a misleading number.
                 </p>
               </div>
             </div>

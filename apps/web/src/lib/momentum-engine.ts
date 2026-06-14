@@ -118,7 +118,7 @@ function buildTrajectory(rows: RegimeRow[]): Trajectory | null {
 // human, raw DER/ATR/autocorr are never surfaced.
 
 function classifyPhase(t: Trajectory): { phase: MomentumPhase; direction: MomentumDirection; overcrowded: boolean; accelerating: boolean; weakening: boolean } {
-  const { current: c, prior: p, delta: d } = t
+  const { current: c, prior: _p, delta: d } = t
 
   // Directional axis: persistent autocorr sign + sufficient energy
   const energyHigh   = c.der >= 0.5
@@ -165,7 +165,7 @@ function classifyPhase(t: Trajectory): { phase: MomentumPhase; direction: Moment
   return { phase, direction, overcrowded, accelerating, weakening }
 }
 
-function deriveQuality(phase: MomentumPhase, t: Trajectory): MomentumQuality {
+function deriveQuality(phase: MomentumPhase, _t: Trajectory): MomentumQuality {
   if (phase === 'Trending')     return 'High'
   if (phase === 'Expansion')    return 'Moderate'
   if (phase === 'Parabolic')    return 'Low'    // unsustainable

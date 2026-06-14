@@ -28,7 +28,6 @@ import {
   analyzeBehavior,
   generateCoaching,
   type BehavioralReport,
-  type BehaviorFlag,
 } from './behavioral'
 
 // ── Input ────────────────────────────────────────────────────────────
@@ -56,7 +55,6 @@ export type Granularity = 'daily' | 'weekly' | 'monthly' | 'quarterly'
  *  (Behavior already self-gates at 8 inside analyzeBehavior.) */
 const PERIOD_MIN_CLOSED = 3
 /** Min populated periods before a series statistic is even computed. */
-const MIN_SERIES_POINTS = 3
 /** Trust audit: a Pearson r over 3 points is noise. A correlation is only
  *  SURFACED at 6+ paired periods, and its strength LABEL is gated by n
  *  (no "strong link" claim below CORRELATION_STRONG_MIN points). */

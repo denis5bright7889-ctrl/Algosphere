@@ -417,7 +417,7 @@ export default async function ShadowPage() {
 
         <p className="mt-3 text-[10px] text-muted-foreground/80">
           Methodology: Sharpe + Sortino annualised by √252. Kelly capped at 25% (institutional half-Kelly).
-          Risk-of-ruin uses gambler's-ruin closed form against a 100×-average-loss bankroll.
+          Risk-of-ruin uses gambler&apos;s-ruin closed form against a 100×-average-loss bankroll.
           All metrics suppress to N/A below {ANALYTICS_MIN_SAMPLE} closed trades — outcome-based claims need sample.
         </p>
       </section>
@@ -505,7 +505,7 @@ export default async function ShadowPage() {
           Methodology: 10 institutional metrics per strategy (win rate, profit factor, Sharpe, Sortino,
           expectancy, avg hold, max drawdown, recovery factor, risk score, confidence score) computed
           from closed shadow trades. Rankings activate only with ≥ 2 strategies above the {STRATEGY_MIN_SAMPLE}-trade
-          sample threshold — one-strategy "leaderboards" are dishonest.
+          sample threshold — one-strategy &quot;leaderboards&quot; are dishonest.
         </p>
       </section>
 
@@ -572,8 +572,8 @@ export default async function ShadowPage() {
 
         <p className="mt-3 text-[10px] text-muted-foreground/80">
           Methodology: Every badge ties to a numeric threshold against your real aggregates — no
-          fabricated achievements. The "Top 1% Validation" badge is permanently locked until
-          peer-comparison data is available; we won't award it against a placeholder.
+          fabricated achievements. The &quot;Top 1% Validation&quot; badge is permanently locked until
+          peer-comparison data is available; we won&apos;t award it against a placeholder.
         </p>
       </section>
 
