@@ -140,7 +140,7 @@ export default function SchedulePanel({ contentId, status, disclaimer }: {
           </div>
 
           <label className="block">
-            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Send at (leave empty for "now")</span>
+            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Send at (leave empty for &quot;now&quot;)</span>
             <input
               type="datetime-local"
               value={sendAt}

@@ -42,7 +42,7 @@ export default async function StressPage() {
         {view.partial && (
           <p className="mt-4 text-xs text-amber-400">
             Some components are awaiting data — the composite is computed over
-            what's available, not imagined.
+            what&apos;s available, not imagined.
           </p>
         )}
       </section>

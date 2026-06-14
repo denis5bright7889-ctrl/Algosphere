@@ -8,7 +8,6 @@
  * date, what's needed, and how to talk.
  */
 import Link from 'next/link'
-import { INVESTORS_EMAIL } from '@/lib/brand'
 
 export const metadata = {
   title: 'Investors & Supporters — AlgoSphere Quant',

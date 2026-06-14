@@ -77,7 +77,6 @@ function svc(): SupabaseClient {
 }
 
 const WINDOW_DAYS = 7
-const TOP_CONTENT_LIMIT = 5
 
 // ─── Data aggregation ──────────────────────────────────────────────
 

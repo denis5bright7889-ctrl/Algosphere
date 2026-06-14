@@ -49,7 +49,6 @@ const REVENGE_RISK_INFLATION = 1.4         // 40% higher risk_pct than rolling a
 
 /** Overtrading — too many trades per day vs. baseline. */
 const OVERTRADE_DAILY_THRESHOLD = 6        // >6 trades in a day on a single pair → flag
-const OVERTRADE_HIGH_VOL_BONUS  = 2        // a high-vol day amplifies the threshold
 
 /** Risk inflation after wins. */
 const WIN_STREAK_LEN          = 2

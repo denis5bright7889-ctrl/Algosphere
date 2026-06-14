@@ -24,7 +24,7 @@
  */
 import 'server-only'
 import { tokenScreener, isNansenConfigured, type NansenToken, type NansenChain } from '@/lib/nansen'
-import { sectorOf, SECTOR_LABEL, type Sector } from '@/lib/token-sectors'
+import { sectorOf, SECTOR_LABEL } from '@/lib/token-sectors'
 import { composeBreadthView } from '@/lib/breadth-engine'
 import { composeMarketOverview } from '@/lib/coingecko'
 import { createClient } from '@/lib/supabase/server'
@@ -143,7 +143,6 @@ function convictionLevel(score: number): ConvictionLevel {
 }
 
 const DEFENSIVE_TICKERS = new Set(['BTC', 'ETH', 'USDT', 'USDC', 'DAI', 'FDUSD', 'TUSD', 'PYUSD', 'USDE'])
-const ECOSYSTEM_HUB_CHAINS = new Set<NansenChain>(['ethereum', 'solana', 'base'])
 
 // ── Per-token movement classification ────────────────────────────────────
 

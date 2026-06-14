@@ -19,7 +19,7 @@ import { z } from 'zod'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { isAdmin } from '@/lib/admin'
 import {
-  COMMUNITY_KINDS, COMMUNITY_CATEGORIES, COMMUNITY_VISIBILITIES,
+  COMMUNITY_KINDS, COMMUNITY_CATEGORIES, COMMUNITY_VISIBILITIES as _COMMUNITY_VISIBILITIES,
   SLUG_RE, normalizeSlug, parseTelegramUrl,
 } from '@/lib/telegram-communities'
 

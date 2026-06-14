@@ -36,7 +36,7 @@ export default async function ConvictionPage() {
         <p className="text-sm text-muted-foreground">
           Multi-layer agreement across momentum, regime, volatility, smart money,
           participation, and macro. The composite reflects what we KNOW — layers
-          we can't source are excluded, never imagined.
+          we can&apos;t source are excluded, never imagined.
         </p>
       </header>
 

@@ -124,7 +124,7 @@ function Section({ title, icon, children }: { title: string; icon?: React.ReactN
 }
 
 function Row({
-  symbol, name, ac, isFav, onPick, onStar,
+  symbol, name, ac: _ac, isFav, onPick, onStar,
 }: {
   symbol: string; name: string; ac: AssetClass; isFav: boolean
   onPick: () => void; onStar: () => void

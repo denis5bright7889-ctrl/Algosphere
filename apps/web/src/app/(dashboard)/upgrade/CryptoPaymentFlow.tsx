@@ -57,13 +57,13 @@ const PLANS = [
 
 export default function CryptoPaymentFlow({ currentTier }: Props) {
   const [step, setStep] = useState<FlowStep>('select')
-  const [selectedPlan, setSelectedPlan] = useState<PlanId | null>(null)
+  const [_selectedPlan, setSelectedPlan] = useState<PlanId | null>(null)
   const [interval, setBillingInterval] = useState<BillingInterval>('monthly')
   const [session, setSession] = useState<PaymentSession | null>(null)
-  const [creating, setCreating] = useState(false)
+  const [_creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function handleSelectPlan(plan: PlanId) {
+  async function _handleSelectPlan(plan: PlanId) {
     setSelectedPlan(plan)
     setError(null)
     setCreating(true)
