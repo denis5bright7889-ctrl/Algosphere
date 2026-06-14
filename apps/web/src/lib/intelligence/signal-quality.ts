@@ -9,6 +9,8 @@
  */
 
 import type { EdgeConfidence } from './edge-confidence'
+import { buildTrust, type TrustResult, type TrustConfidence } from './trust-engine'
+import { MIN_SAMPLE } from './data-sufficiency'
 
 // Mirror of edge-confidence.edgeConfidence (inlined so this module stays
 // unit-testable under node's native ESM; tiers MUST match edge-confidence.ts).
@@ -17,6 +19,10 @@ function symbolConfidence(closed: number): EdgeConfidence {
   if (closed < 20) return 'low'
   if (closed < 50) return 'medium'
   return 'high'
+}
+
+function edgeConfidenceToTrust(c: EdgeConfidence): TrustConfidence {
+  return c === 'high' ? 'High' : c === 'medium' ? 'Medium' : c === 'low' ? 'Low' : 'Insufficient'
 }
 
 export interface QSignal {
@@ -37,6 +43,7 @@ export interface SymbolQuality {
   acceptance_rate: number | null   // generated / (generated+rejected+skipped)
   avg_confidence:  number | null
   confidence:      EdgeConfidence  // evidence tier from closed-trade sample
+  trust:           TrustResult     // Phase 11A — value = win rate %, objective outcomes
 }
 export interface GroupQuality { key: string; signals: number; wins: number; losses: number; win_rate: number | null }
 
@@ -83,16 +90,29 @@ export function analyzeSignalQuality(input: {
     const a = bySym.get(sym)
     const d = decBySym.get(sym)
     const evals = d ? d.generated + d.rejected + d.skipped : 0
+    const closed = a?.closed ?? 0
+    const winRate = a && (a.wins + a.losses) > 0 ? round2(a.wins / (a.wins + a.losses)) : null
+    const conf = symbolConfidence(closed)
     return {
       symbol: sym,
       accepted: a?.accepted ?? 0,
       wins: a?.wins ?? 0,
       losses: a?.losses ?? 0,
-      closed: a?.closed ?? 0,
-      win_rate: a && (a.wins + a.losses) > 0 ? round2(a.wins / (a.wins + a.losses)) : null,
+      closed,
+      win_rate: winRate,
       acceptance_rate: evals > 0 ? round2((d!.generated) / evals) : null,
       avg_confidence: a && a.confN > 0 ? Math.round(a.confSum / a.confN) : null,
-      confidence: symbolConfidence(a?.closed ?? 0),
+      confidence: conf,
+      trust: buildTrust({
+        metric_id:      `signal:${sym}`,
+        value:          winRate != null ? Math.round(winRate * 100) : null,
+        confidence:     edgeConfidenceToTrust(conf),
+        sample_size:    closed,
+        min_sample:     MIN_SAMPLE.edge,
+        evidence_count: closed,
+        assurance:      'Objective',   // engine-recorded signal outcomes, not self-reported
+        formula:        `Win rate = wins / closed signals; ranked only above ${MIN_SAMPLE.edge} closed (else Insufficient).`,
+      }),
     }
   }).sort((x, y) => (y.win_rate ?? -1) - (x.win_rate ?? -1) || y.accepted - x.accepted)
 

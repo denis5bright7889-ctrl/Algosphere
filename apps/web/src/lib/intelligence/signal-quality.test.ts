@@ -62,3 +62,20 @@ test('ranking requires the evidence threshold (10 closed) — Phase 6', () => {
 })
 
 function round(x: number) { return Math.round(x * 100) / 100 }
+
+test('Phase 11A: each symbol carries a TrustResult (objective outcomes)', () => {
+  const signals: QSignal[] = [
+    ...Array.from({ length: 9 }, () => sig('OK', 'win', 'trending', 80)),
+    ...Array.from({ length: 3 }, () => sig('OK', 'loss', 'trending', 80)),  // 12 closed
+    sig('THIN', 'win', 'trending', 80), sig('THIN', 'loss', 'trending', 80), // 2 closed
+  ]
+  const r = analyzeSignalQuality({ signals, decisions: [], now: 0 })
+  const ok = r.per_symbol.find((s) => s.symbol === 'OK')!
+  const thin = r.per_symbol.find((s) => s.symbol === 'THIN')!
+  assert.equal(ok.trust.value, Math.round((ok.win_rate ?? 0) * 100))
+  assert.equal(ok.trust.assurance, 'Objective')
+  assert.notEqual(ok.trust.confidence, 'Insufficient')
+  // Thin symbol below the edge floor → trust value null, Insufficient.
+  assert.equal(thin.trust.value, null)
+  assert.equal(thin.trust.confidence, 'Insufficient')
+})
