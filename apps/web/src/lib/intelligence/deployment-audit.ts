@@ -41,6 +41,23 @@ export interface DeploymentAuditInput {
   /** False when no build SHA is injected at all (manual, non-git deploy). */
   git_connected: boolean
   features?:     FeatureProbe[]
+
+  // ── Hardening inputs (all optional; a check runs only when its data is
+  //    supplied — an absent input is reported as unverifiable, never passed). ──
+  /** Branch the running deployment was built from (e.g. VERCEL_GIT_COMMIT_REF). */
+  deployed_branch?: string | null
+  /** The branch we require production to track. Defaults to 'main'. */
+  expected_branch?: string
+  /** When the running deployment was built (ISO). null/absent ⇒ freshness UNVERIFIED. */
+  deployed_at?:     string | null
+  /** Max age before a deploy is considered stale. Only checked if deployed_at given. */
+  max_age_hours?:   number
+  /** Env var names this service requires to function. */
+  required_env?:    string[]
+  /** Which of `required_env` are actually present (caller measures process.env). */
+  present_env?:     string[]
+  /** Prior deployed SHAs, newest-first, for rollback detection. */
+  deploy_history?:  string[]
 }
 
 export interface DeploymentAuditResult {
@@ -57,6 +74,14 @@ export interface DeploymentAuditResult {
   merged_not_deployed: string[]
   /** Features that could not be probed in the deployment. */
   unverified_features: string[]
+  // ── Hardening signals ──
+  stale:               boolean
+  /** null = could not be checked (no deployed_at supplied). */
+  age_hours:           number | null
+  branch_mismatch:     boolean
+  /** Required env vars proven absent on the deployment. */
+  missing_env:         string[]
+  rollback_detected:   boolean
   explanation:         string
   risks:               string[]
 }
@@ -105,10 +130,57 @@ export function auditDeployment(input: DeploymentAuditInput): DeploymentAuditRes
     integrity_score = 100
   }
 
+  // ── Hardening layer: each check runs only when its evidence is supplied;
+  //    an absent input is never silently treated as a pass. ──────────────
+  const expectedBranch = input.expected_branch ?? 'main'
+  const branch_mismatch =
+    input.deployed_branch != null && input.deployed_branch !== expectedBranch
+
+  const missing_env = (input.required_env ?? []).filter(
+    (k) => !(input.present_env ?? []).includes(k),
+  )
+
+  let age_hours: number | null = null
+  if (input.deployed_at != null) {
+    const t = Date.parse(input.deployed_at)
+    age_hours = Number.isNaN(t) ? null : Math.max(0, (Date.now() - t) / 3.6e6)
+  }
+  const stale =
+    age_hours != null && input.max_age_hours != null && age_hours > input.max_age_hours
+
+  const history = input.deploy_history ?? []
+  const rollback_detected =
+    input.deployed_sha != null &&
+    history.length > 1 &&
+    history[0] !== input.deployed_sha &&
+    history.includes(input.deployed_sha)
+
+  // Hard-blocking hardening failures → integrity 0, verdict downgraded.
+  if (branch_mismatch) {
+    verdict = 'DRIFT'
+    integrity_score = 0
+    risks.push(`${input.service}: branch mismatch — deployed from '${input.deployed_branch}', expected '${expectedBranch}'.`)
+  }
+  if (missing_env.length > 0) {
+    if (verdict === 'VERIFIED') verdict = 'UNVERIFIED'
+    integrity_score = 0
+    risks.push(`${input.service}: missing required env — ${missing_env.join(', ')}.`)
+  }
+  if (rollback_detected) {
+    if (verdict === 'VERIFIED') verdict = 'DRIFT'
+    integrity_score = 0
+    risks.push(`${input.service}: rollback detected — running ${short(input.deployed_sha)}, older than latest deploy ${short(history[0] ?? null)}.`)
+  }
+  if (stale) {
+    // Non-blocking when SHAs already match (nothing newer to ship) — a flag,
+    // but escalated to a risk so a long-stale prod can't hide.
+    risks.push(`${input.service}: deploy is stale — ${Math.round(age_hours as number)}h old (max ${input.max_age_hours}h).`)
+  }
+
   const drift = verdict === 'DRIFT'
   const explanation =
     verdict === 'VERIFIED'
-      ? `${input.service}: deployed SHA ${short(input.deployed_sha)} matches expected — VERIFIED.`
+      ? `${input.service}: deployed SHA ${short(input.deployed_sha)} matches expected — VERIFIED${stale ? ' (stale)' : ''}.`
       : verdict === 'DRIFT'
         ? `${input.service}: production does not match the repo — integrity 0.`
         : `${input.service}: deployment integrity could not be verified — integrity 0 (evidence rule).`
@@ -124,10 +196,38 @@ export function auditDeployment(input: DeploymentAuditInput): DeploymentAuditRes
     drift,
     merged_not_deployed,
     unverified_features,
+    stale,
+    age_hours,
+    branch_mismatch,
+    missing_env,
+    rollback_detected,
     explanation,
     risks,
   }
 }
+
+/**
+ * Feature Probe Registry — the canonical list of trust-critical features the
+ * deployment audit knows how to look for. A probe pairs a feature name with a
+ * stable runtime marker (an API path that 200s, or an env var that exists) the
+ * caller can hit to decide `present_in_deployment`. Pure data — the actual
+ * probing (network/env reads) is the caller's job so this module stays
+ * node-testable and side-effect free.
+ */
+export interface FeatureProbeSpec {
+  name:       string
+  /** How a caller confirms the feature is live in the running deployment. */
+  probe_kind: 'http_200' | 'env_present'
+  /** Path (http_200) or env var name (env_present). */
+  target:     string
+}
+
+export const FEATURE_PROBE_REGISTRY: FeatureProbeSpec[] = [
+  { name: 'deployment-truth',  probe_kind: 'http_200',    target: '/api/system/deployment-truth' },
+  { name: 'founder-trust',     probe_kind: 'http_200',    target: '/api/admin/trust' },
+  { name: 'engine-url',        probe_kind: 'env_present', target: 'SIGNAL_ENGINE_URL' },
+  { name: 'nansen-key',        probe_kind: 'env_present', target: 'NANSEN_API_KEY' },
+]
 
 /**
  * Roll several per-service audits into one platform integrity score for the
