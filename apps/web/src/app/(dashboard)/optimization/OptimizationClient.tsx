@@ -28,6 +28,10 @@ import { executeStrategy } from '@/lib/strategies/executor'
 import {
   BLOCK_CATALOG, type StrategyConfig, type BlockInstance, type BlockParam,
 } from '@/lib/strategies/blocks'
+import {
+  analyzeSweep, configHash,
+  type SweepAnalysis,
+} from '@/lib/optimization/sweep-analysis'
 
 // Mirrors BacktestClient's curated symbol set — the same provider
 // surface (TwelveData for FX/metals, Coinbase for crypto) backs both.
@@ -188,24 +192,51 @@ export default function OptimizationClient({
     const span = maxVal - minVal
     const isInt = choice.param.kind === 'int'
 
+    // Pre-compute unique parameter values. Int rounding can collapse
+    // adjacent steps onto the same integer; dedup so we don't re-run
+    // the same config N times (Bug A from the audit).
+    const seenValues = new Set<number>()
+    const planned: number[] = []
     for (let i = 0; i < steps; i++) {
       const raw   = minVal + (span * i) / (steps - 1)
       const value = isInt ? Math.round(raw) : Number(raw.toFixed(4))
+      if (seenValues.has(value)) continue
+      seenValues.add(value)
+      planned.push(value)
+    }
+    const duplicateCount = steps - planned.length
+
+    // Audit log per step — proves each run had a unique configuration.
+    // Logged to console only (developer-visible); persisted run records
+    // can be added in a future slice if needed.
+    const baseHash = configHash(choice.paramKey, NaN, JSON.stringify({
+      symbol, timeframe, bars, dataSource, seed, blockId: choice.instanceId,
+    }))
+    console.info('[optimization] sweep start', {
+      strategy_id: strategy.id, parameter: choice.paramKey, planned_count: planned.length,
+      steps_requested: steps, duplicates_collapsed: duplicateCount, base_hash: baseHash,
+    })
+
+    for (let i = 0; i < planned.length; i++) {
+      const value  = planned[i]!
       const config = overrideParam(strategy.config, choice.instanceId, choice.paramKey, value)
+      const hash   = configHash(choice.paramKey, value, baseHash)
       try {
         const r = executeStrategy(baseBars, config, { startingEquity: 10_000 })
         const m = extractMetric(metric, r)
         out.push({
-          paramValue: value,
-          metric:     m,
-          trades:     r.totalTrades,
-          netPnl:     r.netPnl,
-          winRate:    r.winRate,
+          paramValue: value, metric: m,
+          trades: r.totalTrades, netPnl: r.netPnl, winRate: r.winRate,
         })
-      } catch {
+        console.info('[optimization] step', {
+          parameter: choice.paramKey, value, config_hash: hash,
+          trades: r.totalTrades, pnl: r.netPnl, metric: m,
+        })
+      } catch (e) {
         out.push({ paramValue: value, metric: NaN, trades: 0, netPnl: 0, winRate: 0 })
+        console.warn('[optimization] step failed', { value, hash, error: String(e) })
       }
-      setProgress(Math.round(((i + 1) / steps) * 100))
+      setProgress(Math.round(((i + 1) / planned.length) * 100))
       // Yield to the event loop so the progress bar paints.
       await new Promise<void>((res) => requestAnimationFrame(() => res()))
     }
@@ -214,7 +245,10 @@ export default function OptimizationClient({
     setRunning(false)
   }
 
-  const summary = useMemo(() => results ? summarize(results, metricCfg.higherIsBetter) : null, [results, metricCfg.higherIsBetter])
+  const summary: SweepAnalysis | null = useMemo(
+    () => results ? analyzeSweep(results, metricCfg.higherIsBetter) : null,
+    [results, metricCfg.higherIsBetter],
+  )
 
   // Empty state when the user has no saved strategies yet.
   if (savedStrategies.length === 0) {
@@ -413,48 +447,96 @@ export default function OptimizationClient({
             </span>
           </header>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <SummaryTile
-              label="Best value"
-              icon={Sparkles}
-              value={String(summary.best.paramValue)}
-              hint={metricCfg.fmt(summary.best.metric)}
-              tone="text-emerald-300"
-            />
-            <SummaryTile
-              label="Worst value"
-              icon={Activity}
-              value={String(summary.worst.paramValue)}
-              hint={metricCfg.fmt(summary.worst.metric)}
-              tone="text-rose-300"
-            />
-            <SummaryTile
-              label="Stability"
-              icon={Sparkles}
-              value={`${summary.stability}/100`}
-              hint={
-                summary.stability >= 70 ? 'broad plateau'
-                : summary.stability >= 40 ? 'mixed'
-                : 'sharp peak / overfit risk'
-              }
-              tone={
-                summary.stability >= 70 ? 'text-emerald-300'
-                : summary.stability >= 40 ? 'text-amber-300'
-                : 'text-rose-300'
-              }
-            />
-            <SummaryTile
-              label="Coverage"
-              icon={Activity}
-              value={`${summary.validCount}/${results.length}`}
-              hint="metric defined"
-              tone="text-foreground"
-            />
-          </div>
+          {/* Honest empty state — no rankable runs */}
+          {summary.best == null ? (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.06] p-4 text-[12px] text-amber-100">
+              <p className="font-bold uppercase tracking-wider text-[10px] mb-1 text-amber-300">
+                No reliable result
+              </p>
+              <p>
+                No sweep run produced enough trades to rank. Increase the historical bar
+                count, widen the parameter range, or re-check the strategy's entry
+                conditions.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <SummaryTile
+                  label="Best value"
+                  icon={Sparkles}
+                  value={String(summary.best.paramValue)}
+                  hint={`${metricCfg.fmt(summary.best.metric)} · ${summary.best.trades} trades`}
+                  tone="text-emerald-300"
+                />
+                <SummaryTile
+                  label="Stability"
+                  icon={Sparkles}
+                  value={`${summary.stability}/100`}
+                  hint={
+                    summary.stability >= 70 ? 'broad plateau'
+                    : summary.stability >= 40 ? 'mixed'
+                    : 'sharp peak / overfit risk'
+                  }
+                  tone={
+                    summary.stability >= 70 ? 'text-emerald-300'
+                    : summary.stability >= 40 ? 'text-amber-300'
+                    : 'text-rose-300'
+                  }
+                />
+                <SummaryTile
+                  label="Overfit risk"
+                  icon={Activity}
+                  value={`${summary.overfit_risk}/100`}
+                  hint={summary.peak_z_score != null
+                    ? `peak z=${summary.peak_z_score.toFixed(1)}σ`
+                    : 'sample < 4 runs'}
+                  tone={
+                    summary.overfit_risk >= 50 ? 'text-rose-300'
+                    : summary.overfit_risk >= 25 ? 'text-amber-300'
+                    : 'text-emerald-300'
+                  }
+                />
+                <SummaryTile
+                  label="Plateau"
+                  icon={Activity}
+                  value={summary.best_range
+                    ? `${summary.best_range.from}–${summary.best_range.to}`
+                    : 'none'}
+                  hint={summary.best_range
+                    ? `${summary.best_range.width} consecutive`
+                    : 'single best only'}
+                  tone={summary.best_range ? 'text-emerald-300' : 'text-rose-300'}
+                />
+              </div>
 
-          <div className="mt-5">
-            <SweepChart points={results} metric={metric} cfg={metricCfg} bestVal={summary.best.paramValue} />
-          </div>
+              {/* Confidence + rankable-count strip */}
+              <p className="mt-3 text-[11px] text-muted-foreground tabular-nums">
+                {summary.rankable_count} / {results.length} runs rankable
+                ({summary.best.trades} trades on best){' '}
+                · sample confidence{' '}
+                <span className={cn(
+                  summary.confidence === 'high'   && 'text-emerald-300',
+                  summary.confidence === 'medium' && 'text-amber-300',
+                  summary.confidence === 'low'    && 'text-orange-300',
+                  summary.confidence === 'insufficient' && 'text-rose-300',
+                )}>{summary.confidence}</span>
+              </p>
+
+              {/* Warnings — surface every reason the result might be misleading */}
+              {summary.warnings.length > 0 && (
+                <ul className="mt-3 space-y-1.5 rounded-lg border border-amber-500/30 bg-amber-500/[0.04] p-3 text-[11px] text-amber-100">
+                  {summary.warnings.map((w, i) => (
+                    <li key={i} className="leading-relaxed">• {w}</li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="mt-5">
+                <SweepChart points={results} metric={metric} cfg={metricCfg} bestVal={summary.best.paramValue} />
+              </div>
+            </>
+          )}
         </section>
       )}
     </div>
@@ -651,31 +733,7 @@ function extractMetric(metric: Metric, r: ReturnType<typeof executeStrategy>): n
   }
 }
 
-interface SweepSummary {
-  best:        SweepPoint
-  worst:       SweepPoint
-  stability:   number   // 0-100
-  validCount:  number
-}
-
-function summarize(points: SweepPoint[], higherIsBetter: boolean): SweepSummary {
-  const valid = points.filter((p) => Number.isFinite(p.metric))
-  const validCount = valid.length
-  if (validCount === 0) {
-    return { best: points[0]!, worst: points[0]!, stability: 0, validCount: 0 }
-  }
-  const sorted = [...valid].sort((a, b) => higherIsBetter ? b.metric - a.metric : a.metric - b.metric)
-  const best  = sorted[0]!
-  const worst = sorted[sorted.length - 1]!
-
-  // Stability = inverted coefficient of variation across the sweep.
-  // CV = stddev / |mean|. Low CV → flat plateau → high stability score.
-  const mean = valid.reduce((s, p) => s + p.metric, 0) / validCount
-  const variance = valid.reduce((s, p) => s + (p.metric - mean) ** 2, 0) / validCount
-  const stddev = Math.sqrt(variance)
-  const cv = Math.abs(mean) < 1e-9 ? Infinity : stddev / Math.abs(mean)
-  // Map CV in [0, 1.5] → stability in [100, 0]. Above CV=1.5 → 0.
-  const stability = Math.max(0, Math.min(100, Math.round(100 - (cv / 1.5) * 100)))
-
-  return { best, worst, stability, validCount }
-}
+// SweepSummary / summarize() removed. Replaced by analyzeSweep() in
+// lib/optimization/sweep-analysis.ts which adds sample-size gating,
+// overfit detection, plateau detection, and Bessel's correction on
+// the stability variance.
