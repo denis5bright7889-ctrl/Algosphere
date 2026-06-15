@@ -515,12 +515,16 @@ function detectOvertrade(
     byDay.get(day)!.push(r)
   }
 
+  // Trust audit (11C): a 1–2 day window can't establish an overtrading
+  // PATTERN — too few days is Insufficient, not a fabricated 0 or 100.
+  if (byDay.size < OVERTRADE_MIN_DAYS) return { score: null, days: 0 }
+
   let flagged = 0
   for (const [, dayRows] of byDay) {
     if (dayRows.length > OVERTRADE_DAILY_THRESHOLD) flagged++
   }
 
-  const ratio = flagged / Math.max(1, byDay.size)
+  const ratio = flagged / byDay.size
   const score = Math.min(100, Math.round(ratio * 200))
   if (flagged >= 2) {
     flags.push({
