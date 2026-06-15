@@ -27,7 +27,11 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const symbol     = (searchParams.get('symbol') ?? '').trim().toUpperCase()
   const interval   = searchParams.get('interval') ?? '1h'
-  const outputsize = Math.min(500, Math.max(50, Number(searchParams.get('outputsize') ?? 500)))
+  // Ceiling raised 500 → 5000 to match the engine's upstream provider
+  // limits (TwelveData free tier = 5000/req; paid tiers higher). The
+  // Bars + Monte Carlo sliders in /backtest both go up to 5000 now;
+  // the old 500 clamp silently truncated every larger request.
+  const outputsize = Math.min(5000, Math.max(50, Number(searchParams.get('outputsize') ?? 500)))
 
   if (!symbol || symbol.length < 2 || symbol.length > 20) {
     return NextResponse.json({ error: 'invalid symbol' }, { status: 422 })

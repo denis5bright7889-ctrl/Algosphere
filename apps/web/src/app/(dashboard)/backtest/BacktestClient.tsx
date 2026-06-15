@@ -291,7 +291,7 @@ export default function BacktestClient({
 
         {dataSource === 'synthetic' ? (
           <>
-            <Slider label={`Bars — ${bars}`} min={200} max={2000} step={100} value={bars} onChange={setBars} />
+            <Slider label={`Bars — ${bars}`} min={200} max={5000} step={100} value={bars} onChange={setBars} />
             <Field label="Random seed">
               <input
                 type="number"
@@ -340,7 +340,7 @@ export default function BacktestClient({
                 ))}
               </div>
             </Field>
-            <Slider label={`Bars — ${histBars}`} min={100} max={500} step={50} value={histBars} onChange={setHistBars} />
+            <Slider label={`Bars — ${histBars}`} min={100} max={5000} step={100} value={histBars} onChange={setHistBars} />
             <p className="rounded-md border border-border bg-background/40 p-2 text-[10px] text-muted-foreground/80 inline-flex items-start gap-1.5">
               <Database className="h-3 w-3 shrink-0 mt-0.5" />
               Bars come from the AlgoSphere data engine. When data is unavailable the run fails honestly — no synthetic fallback.
@@ -364,7 +364,7 @@ export default function BacktestClient({
             Monte Carlo
           </summary>
           <div className="p-3">
-            <Slider label={`Runs — ${mcRuns}`} min={100} max={5000} step={100} value={mcRuns} onChange={setMcRuns} />
+            <Slider label={`Runs — ${mcRuns}`} min={100} max={20000} step={100} value={mcRuns} onChange={setMcRuns} />
             <p className="mt-2 text-[10px] text-muted-foreground">
               Shuffles the order of the realised trades to estimate path-dependent risk.
             </p>
