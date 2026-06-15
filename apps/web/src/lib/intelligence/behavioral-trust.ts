@@ -15,6 +15,9 @@
  * Pure, deterministic, no I/O.
  */
 
+import { buildTrust, type TrustResult } from './trust-engine'
+import { MIN_SAMPLE } from './data-sufficiency'
+
 export type BehavioralConfidence = 'Insufficient' | 'Low' | 'Medium' | 'High'
 export type Assurance            = 'Objective' | 'Mixed' | 'Self-Reported'
 export type TrustLevel           = 'Insufficient' | 'Low' | 'Medium' | 'High'
@@ -153,6 +156,32 @@ export function buildBehavioralTrust(r: {
     loss_chase:      m('loss_chase',      r.loss_chase_risk,       losses, r.loss_chase_count),
     risk_inflation:  m('risk_inflation',  r.risk_inflation_risk,   wins,   r.risk_inflation_count),
   }
+}
+
+/**
+ * Phase 11C — bridge every behavioral metric onto the platform TrustResult
+ * contract via buildTrust, reusing this module's already-audited per-metric
+ * confidence (sample) × assurance. Self-reported metrics stay capped at Medium.
+ */
+export function behavioralTrustResults(
+  r: Parameters<typeof buildBehavioralTrust>[0],
+): Record<string, TrustResult> {
+  const metrics = buildBehavioralTrust(r)
+  const out: Record<string, TrustResult> = {}
+  for (const [key, m] of Object.entries(metrics)) {
+    out[key] = buildTrust({
+      metric_id:      m.metric,
+      value:          m.value,
+      confidence:     m.confidence,        // behavioral sample-confidence override
+      sample_size:    m.sample_size,
+      min_sample:     MIN_SAMPLE.behavioral_opportunity,
+      evidence_count: m.evidence_count,
+      assurance:      m.assurance,
+      formula:        `Behavioral ${m.metric.replace(/_/g, ' ')} — ${m.assurance.toLowerCase()} evidence over ${m.sample_size} qualifying observation(s).`,
+      notes:          [m.verdict],
+    })
+  }
+  return out
 }
 
 function verdictFor(

@@ -285,3 +285,28 @@ test('FOMO IS scored when emotion is actually logged', () => {
   const r = analyzeBehavior(rows as never, 30)
   assert.ok(r.fomo_risk != null && r.fomo_risk > 0, `expected a real fomo_risk, got ${r.fomo_risk}`)
 })
+
+import { behavioralTrustResults } from './behavioral-trust.ts'
+
+test('overtrade is Insufficient (null) with <3 trading days — not a fabricated 100', () => {
+  // 10 closed trades, all on ONE calendar day → can't establish a pattern.
+  const rows = Array.from({ length: 10 }, (_, i) =>
+    row({ created_at: `2026-05-01T${String(8 + i).padStart(2, '0')}:00:00Z`, pnl: i % 2 ? -8 : 12 }))
+  const b = analyzeBehavior(rows as never, 30) as BehavioralReport
+  assert.equal(b.overtrade_risk, null, 'single-day sample → Insufficient, not 100')
+})
+
+test('behavioralTrustResults: every metric emits a TrustResult; self-reported capped at Medium', () => {
+  const b = analyzeBehavior(fill(20, '2026-05-01T08:00:00Z') as never, 30) as BehavioralReport
+  const tr = behavioralTrustResults(b as never)
+  assert.ok(tr.consistency && tr.consistency.explanation.length > 0)
+  for (const m of Object.values(tr)) {
+    assert.ok(['Insufficient', 'Low', 'Medium', 'High'].includes(m.confidence))
+    assert.ok(typeof m.explanation === 'string' && m.explanation.length > 0)
+  }
+  // rule_adherence is Self-Reported → trust_level can never exceed Medium.
+  if (tr.rule_adherence.value != null) {
+    assert.ok(['Very Low', 'Low', 'Medium'].includes(tr.rule_adherence.trust_level),
+      `self-reported capped, got ${tr.rule_adherence.trust_level}`)
+  }
+})
