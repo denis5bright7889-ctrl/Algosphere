@@ -33,6 +33,7 @@ import { analyzeBehavior, invertComposite, type BehavioralReport } from '@/lib/i
 import { detectContradictions, type Contradiction } from '@/lib/intelligence/contradiction-engine'
 import { MIN_SAMPLE } from '@/lib/intelligence/data-sufficiency'
 import { brokerEquityAnchor, formatAge } from '@/lib/analytics/broker-equity'
+import TrustBadge from '@/components/intelligence/TrustBadge'
 import { analyzePerformance } from '@/lib/intelligence/performance'
 import { generateInsights, type CoachInsight } from '@/lib/intelligence/coach'
 import { generateTiming, type RegimeSnapshot, type TimingRecommendation } from '@/lib/intelligence/timing'
@@ -478,6 +479,9 @@ function TimingCard({ r }: { r: TimingRecommendation }) {
             {r.regime && <span className="text-[9px] uppercase tracking-wider opacity-70">{r.regime}</span>}
           </div>
           {r.reasons[0] && <p className="mt-1 text-[11px] opacity-90">· {r.reasons[0]}</p>}
+          <div className="mt-1.5 text-[10px] opacity-90">
+            <TrustBadge trust={r.trust} unit="% WR" />
+          </div>
         </div>
       </div>
     </li>

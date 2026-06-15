@@ -30,6 +30,7 @@ import { analyzeBehavior, type BehavioralReport } from '@/lib/intelligence/behav
 import { analyzePerformance, type PerformanceReport, type SegmentRow } from '@/lib/intelligence/performance'
 import { generateInsights, type CoachInsight } from '@/lib/intelligence/coach'
 import { generateTiming, type RegimeSnapshot, type TimingRecommendation, type TimingReport } from '@/lib/intelligence/timing'
+import TrustBadge from '@/components/intelligence/TrustBadge'
 import {
   lossDrivers, conditionEdges,
   type LossDriversReport, type ConditionCohort,
@@ -544,6 +545,7 @@ function TimingCard({ r }: { r: TimingRecommendation }) {
               {r.user_trades} trades · WR {r.user_win_rate != null ? `${Math.round(r.user_win_rate * 100)}%` : '—'} · E {r.user_expectancy != null ? r.user_expectancy.toFixed(2) : '—'}
             </p>
           )}
+          <div className="mt-1 text-[10px]"><TrustBadge trust={r.trust} unit="% WR" /></div>
         </div>
       </div>
     </li>
@@ -817,6 +819,7 @@ function ConditionsPanel({
                     {c.expectancy >= 0 ? '+' : ''}{fmtCurrency(c.expectancy)}/trade
                   </span>
                 </div>
+                <div className="mt-0.5 text-[10px]"><TrustBadge trust={c.trust} unit="% WR" /></div>
               </div>
             </li>
           ))}
