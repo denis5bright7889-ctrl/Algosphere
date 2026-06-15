@@ -415,6 +415,62 @@ def _split_assets(asset_urls: dict | None) -> tuple[str | None, str | None]:
     return (image or thumb), video
 
 
+def _signal_item_is_stale(item: dict) -> bool:
+    """For market_report (signal) items, verify the underlying signal is
+    still `status='active'` in the signals table.
+
+    Why this exists: the factory generator caches an `active` snapshot of
+    the signals table when it queues rows. The publisher drains the queue
+    slowly (one row per PUBLISH_INTERVAL), so a queued row often outlives
+    the underlying signal by hours or days. Without this check we kept
+    broadcasting 8-day-old signals to Telegram after the engine had moved
+    on, which diverged the channel from /signals on the dashboard.
+
+    Match: pair + direction + entry_price exact-match against signals.status='active'.
+    Conservative: only flags items that carry a payload we can match. Any
+    DB error returns False (publish anyway) — an outage shouldn't tank
+    the feed.
+    """
+    prov = item.get('provenance') or {}
+    payload = prov.get('payload') or {}
+    pair = payload.get('pair')
+    direction = payload.get('direction')
+    entry = payload.get('entry')
+    if not (pair and direction and entry is not None):
+        return False  # non-signal item (tip, feature, achievement) — nothing to validate
+    try:
+        r = (db().table('signals')
+             .select('id')
+             .eq('pair',          pair)
+             .eq('direction',     direction)
+             .eq('entry_price',   entry)
+             .eq('status',        'active')
+             .limit(1).execute().data) or []
+        return len(r) == 0
+    except Exception as e:
+        logger.debug(f"factory.publisher: freshness check failed for {item.get('id','')[:8]} — {e}")
+        return False
+
+
+def _expire_stale_item(item: dict, reason: str) -> None:
+    """Mark a stale-signal item as rejected so it never publishes.
+
+    Uses the existing 'rejected' status + 'rejected_reason' column. The
+    growth_content_items.status CHECK constraint permits only
+    draft / approved / published / failed / rejected / scheduled — so
+    'rejected' is the closest semantic fit for a stale-but-not-erroneous
+    item, and keeps the row queryable from existing admin tooling.
+    """
+    try:
+        db().table('growth_content_items').update({
+            'status':          'rejected',
+            'rejected_reason': reason,
+        }).eq('id', item['id']).execute()
+        logger.info(f"factory.publisher: expired stale item {item['id'][:8]} ({item.get('title','?')}) — {reason}")
+    except Exception as e:
+        logger.warning(f"factory.publisher: expire-update failed for {item.get('id','')[:8]} — {e}")
+
+
 def run_publisher() -> None:
     global _last_publish
     if not PUB_ENABLED():
@@ -426,18 +482,32 @@ def run_publisher() -> None:
     if time.time() - _last_publish < PUBLISH_INTERVAL():
         return
     try:
+        # Pull a small batch so we can skip past stale heads without
+        # losing the cycle. Each cycle still emits at most one live post.
         rows = (db().table('growth_content_items')
                 .select('id,title,body_md,channels,asset_urls,asset_state,provenance,content_format')
                 .in_('provenance->>source', ['factory', 'founder'])
                 .in_('asset_state', ['ready', 'partial'])
                 .neq('status', 'published')
-                .order('scheduled_for', desc=False).limit(1).execute().data) or []
+                .order('scheduled_for', desc=False).limit(10).execute().data) or []
     except Exception as e:
         logger.warning(f"factory.publisher: query failed — {e}")
         return
     if not rows:
         return
-    it = rows[0]
+
+    # Freshness gate — walk the head of the queue, expire any stale-signal
+    # items, publish the first fresh row.
+    it: dict | None = None
+    for cand in rows:
+        if _signal_item_is_stale(cand):
+            _expire_stale_item(cand, 'signal_no_longer_active')
+            continue
+        it = cand
+        break
+    if it is None:
+        logger.info(f"factory.publisher: batch of {len(rows)} was entirely stale; expired and waiting")
+        return
     image_url, video_url = _split_assets(it.get('asset_urls'))
     # Primary channels (TG / Discord / FB) prefer the richer video when present.
     url = video_url or image_url
