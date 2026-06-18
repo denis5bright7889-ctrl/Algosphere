@@ -319,6 +319,38 @@ export default function BacktestClient({
                   </optgroup>
                 ))}
               </select>
+              {/* Quick-pick chips — group-labelled, one-click symbol swap
+                  without opening the select. Shares HISTORICAL_SYMBOLS so
+                  the chips and dropdown can never drift. */}
+              <div className="mt-2 space-y-1.5">
+                {(['Forex','Metals','Crypto'] as const).map((g) => {
+                  const row = HISTORICAL_SYMBOLS.filter((s) => s.group === g)
+                  if (row.length === 0) return null
+                  return (
+                    <div key={g} className="flex items-center gap-1.5">
+                      <span className="w-12 shrink-0 text-[9px] font-bold uppercase tracking-wider text-muted-foreground/70">{g}</span>
+                      <div className="flex flex-wrap gap-1">
+                        {row.map((s) => (
+                          <button
+                            key={s.value}
+                            type="button"
+                            onClick={() => setSymbol(s.value)}
+                            aria-label={`Use ${s.label}`}
+                            className={cn(
+                              'rounded-md border px-2 py-0.5 text-[10px] font-semibold tabular-nums transition-colors',
+                              symbol === s.value
+                                ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+                                : 'border-border bg-background/40 text-muted-foreground hover:text-foreground',
+                            )}
+                          >
+                            {s.value}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
             </Field>
             <Field label="Timeframe">
               <div className="grid grid-cols-6 gap-1">
